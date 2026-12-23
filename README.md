@@ -55,7 +55,11 @@ package. [The runs are public](https://github.com/founden-bot/ytdl-core-suprsoni
 | `ytdl-core-suprsonic` | 32 | |
 
 From a home connection it is another story: version 5 of `@distube/ytdl-core` got all eight there, and the two old packages none.
-**If your code only runs at home, use version 5. It is free.**
+**If your code only runs at home, use version 5. It is free.** Its functions are new, so your calls change, and it gives picture and
+sound as two files that you join with FFmpeg: none of the eight videos had a file with both.
+
+What each error means, and every other way that still works:
+[ytdl-core not working](https://suprsonic.ai/articles/ytdl-core-not-working-nodejs-youtube-download?utm_source=ytdl-core&utm_medium=readme).
 
 ## Free where YouTube lets you in
 
@@ -119,7 +123,8 @@ on meanwhile, and you are charged once.
 
 - The video's address is sent to Suprsonic, with your key. Nothing else is.
 - Download only what you have the right to. The sites' own terms apply to you.
-- Using yt-dlp instead? There is [a plugin](https://github.com/founden-bot/yt-dlp-suprsonic) that does the same.
+- Using yt-dlp instead? There is [a plugin](https://github.com/founden-bot/yt-dlp-suprsonic) that does the same. In Python, there is
+  [pytube-suprsonic](https://github.com/founden-bot/pytube-suprsonic).
 - Not affiliated with ytdl-core, DisTube or YouTube. Made by
   [Suprsonic](https://suprsonic.ai/?utm_source=ytdl-core&utm_medium=readme); questions to support@suprsonic.ai or the
   [issues](https://github.com/founden-bot/ytdl-core-suprsonic/issues).
