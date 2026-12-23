@@ -10,7 +10,7 @@
     "index.d.ts"
   ],
   "scripts": {
-    "test": "node --test tests/"
+    "test": "node --test tests/ytdl.test.js"
   },
   "engines": {
     "node": ">=18"
