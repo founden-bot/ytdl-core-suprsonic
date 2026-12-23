@@ -1,0 +1,37 @@
+name: On AWS Lambda
+
+# The published package inside AWS's own Lambda image for Node, on a cloud machine YouTube refuses.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lambda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - env:
+          SUPRSONIC_API_KEY: ${{ secrets.SUPRSONIC_API_KEY }}
+        run: |
+          mkdir task && cd task && echo '{"private":true}' > package.json && npm i --no-audit --no-fund ytdl-core-suprsonic@latest
+          cat > index.js <<'JS'
+          const ytdl = require("ytdl-core-suprsonic");
+          exports.handler = async ({ url }) => {
+            let bytes = 0, title;
+            const stream = ytdl(url, { filter: "audioandvideo" }).on("info", (info) => (title = info.videoDetails.title));
+            for await (const chunk of stream) bytes += chunk.length;
+            return { node: process.version, title, bytes, credits: stream.credits };
+          };
+          JS
+          docker run -d --name fn -p 9000:8080 -e SUPRSONIC_API_KEY -e AWS_LAMBDA_FUNCTION_TIMEOUT=120 \
+            -v "$PWD:/var/task:ro" public.ecr.aws/lambda/nodejs:${{ matrix.node }} index.handler
+          curl -s --retry 10 --retry-all-errors --retry-delay 1 "http://localhost:9000/2015-03-31/functions/function/invocations" \
+            -d '{"url":"https://www.youtube.com/watch?v=aqz-KE-bpKQ"}' | tee said.json; docker logs fn 2>&1 | tail -5
+          grep -q '"bytes":170' said.json
