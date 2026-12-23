@@ -21,7 +21,6 @@ const LONGEST_WAIT = 20 * 60_000;
 
 // What can be chosen. The numbers are YouTube's own for these files, so code that asks for 18, 22 or 140 finds them.
 const HEIGHTS = [
-  [2160, "best", 38, 313, "highres"],
   [1080, "1080", 37, 137, "hd1080"],
   [720, "720", 22, 136, "hd720"],
   [480, "480", 59, 135, "large"],
@@ -267,8 +266,9 @@ const getInfo = async (link, options = {}) => {
 // Version 5 of @distube/ytdl-core first, where YouTube lets this machine through
 
 let native = null;
-/** Its answers that Suprsonic would not change: the video is not public, not there, or the call itself is wrong. */
-const FINAL = new Set(["INVALID_URL", "INVALID_ARGUMENT", "NOT_FOUND", "PRIVATE", "MEMBERS_ONLY", "PREMIUM_ONLY", "NOT_STARTED"]);
+/** Its answers that Suprsonic would not change: the video is not public, or the call itself is wrong. "Not found" is not
+ * one of them: YouTube says it of every video to an address it has seen too often. */
+const FINAL = new Set(["INVALID_URL", "INVALID_ARGUMENT", "PRIVATE", "MEMBERS_ONLY", "PREMIUM_ONLY", "NOT_STARTED"]);
 /** Best first, by ytdl-core 4's order: picture and sound together, then picture alone, then sound alone. */
 const ranked = (formats) =>
   formats
@@ -286,7 +286,9 @@ const fromNative = async (url, options) => {
   if (!native || options.format || !validateURL(url)) return null;
   try {
     const info = await native.getInfo(url);
-    const format = chooseFormat(ranked([...info.formats]), options);
+    // YouTube often has no file with both any more. Unless one half was asked for, a silent video is no answer.
+    const whole = !options.filter && [undefined, null, "", "highest", "lowest"].includes(options.quality);
+    const format = chooseFormat(ranked([...info.formats]), whole ? { ...options, filter: "audioandvideo" } : options);
     const source = native.download(info, { format, ...(options.range ? { range: options.range } : {}) });
     const parts = source[Symbol.asyncIterator]();
     const start = await parts.next();
