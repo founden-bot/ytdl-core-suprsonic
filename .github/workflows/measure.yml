@@ -1,0 +1,29 @@
+name: The Node libraries, measured
+
+# Eight public YouTube videos on four cloud machines, asked for with each of Node's YouTube libraries and with this package.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: >
+          npm i --no-save --no-audit --no-fund ytdl-core@latest distube-ytdl-core-4@npm:@distube/ytdl-core@4
+          @distube/ytdl-core@latest youtubei.js@latest youtube-dl-exec@latest && npm ls --depth 0
+      - run: node tests/measure.mjs
+        env:
+          SUPRSONIC_API_KEY: ${{ secrets.SUPRSONIC_API_KEY }}

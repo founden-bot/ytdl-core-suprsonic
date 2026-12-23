@@ -1,0 +1,44 @@
+{
+  "name": "ytdl-core-suprsonic",
+  "version": "0.1.0",
+  "description": "The ytdl-core functions, working again: a drop-in for ytdl-core 4 and @distube/ytdl-core 4 that also delivers on servers where YouTube asks to confirm you're not a bot.",
+  "license": "MIT",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts"
+  ],
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "homepage": "https://suprsonic.ai/integrations/ytdl-core?utm_source=npm&utm_medium=package",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/founden-bot/ytdl-core-suprsonic.git"
+  },
+  "bugs": {
+    "url": "https://github.com/founden-bot/ytdl-core-suprsonic/issues",
+    "email": "support@suprsonic.ai"
+  },
+  "keywords": [
+    "ytdl",
+    "ytdl-core",
+    "youtube",
+    "youtube-dl",
+    "youtube-downloader",
+    "video-downloader",
+    "video",
+    "download",
+    "mp4",
+    "audio",
+    "tiktok",
+    "instagram",
+    "yt-dlp",
+    "not a bot",
+    "serverless"
+  ]
+}
