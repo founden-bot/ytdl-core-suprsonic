@@ -96,7 +96,7 @@ ytdl.first(new Ytdl());
 
 | | |
 |---|---|
-| A video, whatever its length (up to 3 hours and 2 GB) | 3 credits |
+| A video, whatever its length (up to 12 hours and 2 GB) | 3 credits |
 | Its sound only (`filter: "audioonly"`) | 2 credits |
 | `getInfo` | 1 credit |
 | The same file again within an hour | nothing |

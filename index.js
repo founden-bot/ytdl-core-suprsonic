@@ -16,7 +16,7 @@ const { version } = require("./package.json");
 const API = "https://suprsonic.ai/v1/video";
 const KEY_PAGE = "https://suprsonic.ai/get-api-key?utm_source=ytdl-core&utm_medium=package";
 const CREDITS = { mp4: 3, m4a: 2 };
-/** How long a file may take to be made: videos of up to three hours, answered with "processing" meanwhile. */
+/** How long one ask waits for a file to be made ("processing" meanwhile); a later ask goes on with the same one. */
 const LONGEST_WAIT = 20 * 60_000;
 
 // What can be chosen. The numbers are YouTube's own for these files, so code that asks for 18, 22 or 140 finds them.
