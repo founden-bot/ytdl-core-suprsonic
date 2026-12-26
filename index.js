@@ -10,8 +10,20 @@
  * hand over version 5 of @distube/ytdl-core once, `ytdl.first(new Ytdl())`: it is asked first, and costs nothing.
  */
 
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { PassThrough } = require("node:stream");
 const { version } = require("./package.json");
+
+const savedKey = () => {
+  try {
+    const root = (process.env.XDG_CONFIG_HOME || "").trim() || path.join(os.homedir(), ".config");
+    return fs.readFileSync(path.join(root, "suprsonic", "key"), "utf8").trim();
+  } catch {
+    return "";
+  }
+};
 
 const API = "https://suprsonic.ai/v1/video";
 const KEY_PAGE = "https://suprsonic.ai/get-api-key?utm_source=ytdl-core&utm_medium=package";
@@ -186,10 +198,10 @@ const reason = (error) => {
 /** One answer of the API. A long video is asked for again until its file is ready: asking is free, and asking again for
  * the same file never starts or charges a second one. */
 const ask = async (path, body, options = {}, signal) => {
-  const key = String(options.suprsonic?.apiKey || process.env.SUPRSONIC_API_KEY || "").trim();
+  const key = String(options.suprsonic?.apiKey || process.env.SUPRSONIC_API_KEY || savedKey()).trim();
   if (!key) {
     throw failed(
-      `ytdl-core-suprsonic needs a key: set SUPRSONIC_API_KEY to one from ${KEY_PAGE} ` +
+      `ytdl-core-suprsonic needs a key: run \`npx suprsonic-ai-sdk login\` or \`uvx suprsonic login\` (saves ~/.config/suprsonic/key) or set SUPRSONIC_API_KEY from ${KEY_PAGE} ` +
         `(25 free credits, ${CREDITS.mp4} a video, ${CREDITS.m4a} its sound)`,
       { code: "NO_KEY" },
     );
