@@ -1,6 +1,6 @@
 {
   "name": "ytdl-core-suprsonic",
-  "version": "0.1.1",
+  "version": "0.1.4",
   "description": "The ytdl-core functions, working again: a drop-in for ytdl-core 4 and @distube/ytdl-core 4 that also delivers on servers where YouTube asks to confirm you're not a bot.",
   "license": "MIT",
   "main": "index.js",
