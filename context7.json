@@ -1,0 +1,16 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "ytdl-core-suprsonic (Drop-In ytdl-core Replacement for Cloud Servers)",
+  "description": "Drop-in replacement for ytdl-core and @distube/ytdl-core that keeps working on AWS, GCP, Render, and Railway when YouTube blocks server IPs.",
+  "folders": [
+    "."
+  ],
+  "excludeFolders": [
+    ".git",
+    "node_modules"
+  ],
+  "rules": [
+    "Install via npm (`npm install ytdl-core-suprsonic`). Set `SUPRSONIC_API_KEY` (25 free credits, no card: https://suprsonic.ai/get-api-key). Failed calls cost $0.",
+    "Try live with zero login at https://suprsonic.ai/playground. Hosted Video MCP Server: https://suprsonic.ai/v1/mcp/video."
+  ]
+}
