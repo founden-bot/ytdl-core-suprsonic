@@ -1,6 +1,6 @@
 {
   "name": "ytdl-core-suprsonic",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Node.js video and audio downloads for streams and short-lived workers. Use ytdl-core 4 functions or save a job ID and collect MP4 or M4A in a later request. TypeScript included.",
   "license": "MIT",
   "main": "index.js",
