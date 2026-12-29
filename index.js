@@ -195,8 +195,13 @@ const reason = (error) => {
   return `Suprsonic could not deliver it, so nothing was charged: ${said}`;
 };
 
-/** One answer of the API. A long video is asked for again until its file is ready: asking is free, and asking again for
- * the same file never starts or charges a second one. */
+// The link belongs to this account. Keep it out of JSON, including serialized job state and logs.
+const withRefill = (value, url) => {
+  if (url) Object.defineProperty(value, "topUpUrl", { value: url });
+  return value;
+};
+
+/** Streams wait for a file. A background worker gets one HTTP answer, including the delay for a later check. */
 const ask = async (path, body, options = {}, signal) => {
   const key = String(options.suprsonic?.apiKey || process.env.SUPRSONIC_API_KEY || savedKey()).trim();
   if (!key) {
@@ -206,16 +211,18 @@ const ask = async (path, body, options = {}, signal) => {
       { code: "NO_KEY" },
     );
   }
+  const short = body.background === true;
   const until = Date.now() + LONGEST_WAIT;
   for (let failures = 0; ; ) {
-    let answer;
+    let answer, response;
     try {
-      const response = await fetch(`${API}/${path}`, {
+      response = await fetch(`${API}/${path}`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${key}`,
           "Content-Type": "application/json",
           "User-Agent": `ytdl-core-suprsonic/${version}`,
+          ...(short && !body.job_id && options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {}),
         },
         body: JSON.stringify(body),
         signal,
@@ -223,20 +230,33 @@ const ask = async (path, body, options = {}, signal) => {
       answer = await response.json();
     } catch (error) {
       if (signal?.aborted) throw signal.reason;
-      if (++failures > 3) throw failed("Suprsonic could not be reached", { code: "UNREACHABLE", cause: error });
+      if (short || ++failures > 3) throw failed("Suprsonic could not be reached", { code: "UNREACHABLE", jobId: body.job_id, cause: error });
       await wait(2000 * failures, signal);
       continue;
     }
     let pause;
-    if (answer.success && answer.data?.status !== "processing") return { ...answer.data, credits: answer.credits_used || 0 };
+    if (answer.success && (short || answer.data?.status !== "processing")) {
+      const replayed = response.headers.get("Idempotent-Replayed") === "true";
+      const remaining = response.headers.get("X-Credits-Remaining");
+      const result = { ...answer.data, credits: replayed ? 0 : answer.credits_used || 0 };
+      if (remaining !== null && remaining.trim() && Number.isSafeInteger(Number(remaining))) {
+        result.creditsRemaining = Number(remaining);
+      }
+      return withRefill(result, response.headers.get("X-Suprsonic-Topup-Url"));
+    }
     if (answer.success) {
       pause = answer.data.retry_after_seconds || 20;
       if (answer.data.job_id) body = { job_id: answer.data.job_id };
-    } else if (answer.error?.status === 429) {
+    } else if (!short && answer.error?.status === 429) {
       pause = answer.error.retry_after_seconds || 60;
     } else {
       const error = answer.error || {};
-      throw failed(reason(error), { code: "NOT_DELIVERED", statusCode: error.status, paymentUrl: error.payment_url });
+      const problem = failed(short ? error.detail || error.title || "Download request failed" : reason(error), {
+        code: "NOT_DELIVERED", statusCode: error.status || response.status,
+        jobId: body.job_id, retryAfterSeconds: error.retry_after_seconds ?? undefined,
+      });
+      if (error.payment_url) Object.defineProperty(problem, "paymentUrl", { value: error.payment_url });
+      throw problem;
     }
     if (Date.now() + pause * 1000 > until) {
       throw failed(
@@ -246,6 +266,22 @@ const ask = async (path, body, options = {}, signal) => {
     }
     await wait(pause * 1000, signal);
   }
+};
+
+const requestFor = (url, format) => ({
+  url, ...(format.suprsonic || (format.hasVideo ? { format: "mp4", quality: "720" } : { format: "m4a" })),
+});
+
+const job = async (body, options) => {
+  const result = await ask("download", { ...body, background: true }, options, options.signal);
+  const { status, job_id: jobId, download_url: downloadUrl, credits, creditsRemaining } = result;
+  const ready = status === "done" && typeof downloadUrl === "string" && downloadUrl;
+  const pending = status === "processing" && Number.isFinite(result.retry_after_seconds) && result.retry_after_seconds > 0;
+  if (typeof jobId !== "string" || !jobId || (body.job_id && jobId !== body.job_id) || !(ready || pending)) {
+    throw failed("Suprsonic returned an incomplete job", { code: "NOT_DELIVERED", jobId: body.job_id });
+  }
+  const state = status === "processing" ? { retryAfterSeconds: result.retry_after_seconds } : { downloadUrl };
+  return withRefill({ status, jobId, credits, creditsRemaining, ...state }, result.topUpUrl);
 };
 
 const details = (link, data) => {
@@ -370,12 +406,13 @@ const start = async (stream, link, options, known) => {
   }
 
   const format = chooseFormat(known?.formats || offers(url), options);
-  const wanted = format.suprsonic || (format.hasVideo ? { format: "mp4", quality: "720" } : { format: "m4a" });
-  const data = await ask("download", { url, ...wanted }, options, signal);
+  const data = await ask("download", requestFor(url, format), options, signal);
   if (!data.download_url) throw failed("Suprsonic answered without a file", { code: "NOT_DELIVERED" });
   const height = parseInt(data.quality, 10) || undefined;
   const taken = { ...format, url: data.download_url, ...(format.hasVideo && height ? { height, qualityLabel: `${height}p` } : {}) };
   stream.credits = data.credits;
+  stream.creditsRemaining = data.creditsRemaining;
+  withRefill(stream, data.topUpUrl);
   stream.emit("info", known || { videoDetails: details(url, data), formats: [taken], related_videos: [], full: true }, taken);
   let counted;
   const parts = bytesOf(data.download_url, options.range, signal, (response, length) => {
@@ -414,6 +451,14 @@ const open = (link, options, known) => {
 
 const ytdl = (link, options) => open(link, options);
 
+ytdl.startJob = async (link, options = {}) => {
+  const url = address(link);
+  return job(requestFor(url, chooseFormat(offers(url), options)), options);
+};
+ytdl.checkJob = async (jobId, options = {}) => {
+  if (typeof jobId !== "string" || !jobId.trim()) throw TypeError("Pass the job ID returned by startJob");
+  return job({ job_id: jobId.trim() }, options);
+};
 ytdl.getInfo = getInfo;
 ytdl.getBasicInfo = getInfo;
 ytdl.downloadFromInfo = (info, options) => open(info.videoDetails.video_url, options, info);

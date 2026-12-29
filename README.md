@@ -40,6 +40,47 @@ export SUPRSONIC_API_KEY=omk_...
 A key comes with 25 free credits, enough for 8 videos, and needs no card:
 [get a key](https://suprsonic.ai/get-api-key?utm_source=ytdl-core&utm_medium=readme).
 
+## Download video or audio in short worker requests
+
+When a serverless function or agent tool has a short time limit, start a job and save its ID.
+Your next invocation can pick it up on another machine. Each of these methods makes one
+Suprsonic API request. No webhook or open connection is needed.
+
+```js
+const ytdl = require("ytdl-core-suprsonic");
+
+// Example of one turn of a queue worker. Save the returned state in your own queue.
+async function step({ url, taskId, jobId }, signal) {
+  const result = jobId
+    ? await ytdl.checkJob(jobId, { signal })
+    : await ytdl.startJob(url, { filter: "audioonly", idempotencyKey: taskId, signal });
+
+  if (result.status === "processing") {
+    return { jobId: result.jobId, retryAfterSeconds: result.retryAfterSeconds };
+  }
+  return { jobId: result.jobId, downloadUrl: result.downloadUrl, credits: result.credits };
+}
+```
+
+For MP4, omit `filter` or use `quality: "highest"`. An audio file costs 2 credits, a video 3.
+A job can be ready on the first request. A processing response costs zero. Wait the returned
+`retryAfterSeconds` before checking. Save the file promptly in private storage. A job ID can
+retrieve a finished file again on the same account for 24 hours after completion.
+
+- Use a unique, stable `taskId` for each start. If the first response is lost, send the same start
+  with that ID. A replay returns the original state. Use `checkJob` for the latest state.
+- On HTTP 402, pause that item. Show `error.paymentUrl` privately to the account owner. After they
+  add credits, check the same `jobId` or repeat the start if no ID was issued.
+- After a debit, `result.creditsRemaining` reports the balance when available. `result.topUpUrl` is a
+  private checkout link when credits run low. Streams expose both fields at the `info` event.
+  Keep keys, checkout links and download links out of logs. No method buys credits.
+- On HTTP 429, schedule the next attempt using `error.retryAfterSeconds` when supplied.
+  Aborting a request stops the local wait. The remote job may still finish.
+
+For a coding assistant working on a Node.js queue, install the
+[async video download skill](https://github.com/founden-bot/ytdl-core-suprsonic/tree/main/skills/async-video-download)
+with `npx skills add founden-bot/ytdl-core-suprsonic --skill async-video-download`.
+
 ## What works on a server
 
 On 23 December 2026 we asked for eight public YouTube videos from four of GitHub's cloud machines, with the newest version of each
@@ -116,8 +157,7 @@ The stream's `error` event carries a sentence you can show, and a `code`:
 | `NOT_READY` | The file was not ready after 20 minutes. Ask again: it is kept for you, and charged once. |
 | `UNREACHABLE` | The API could not be reached |
 
-On a platform with a short time limit, such as a serverless function, ask for the same video again after a timeout. The work goes
-on meanwhile, and you are charged once.
+On a platform with a short time limit use [background jobs](#download-video-or-audio-in-short-worker-requests).
 
 ## Good to know
 

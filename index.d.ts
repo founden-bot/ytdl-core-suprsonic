@@ -94,9 +94,19 @@ declare namespace ytdl {
     statusCode?: number;
     /** Where credits are bought, when they ran out. */
     paymentUrl?: string;
+    /** A check can be resumed with this ID after topping up. */
+    jobId?: string;
+    retryAfterSeconds?: number;
   }
 
-  interface Stream extends Readable {
+  interface Balance {
+    /** The balance after a debit, if reported by the API. */
+    creditsRemaining?: number;
+    /** A private checkout link when credits run low. Not included in JSON. */
+    readonly topUpUrl?: string;
+  }
+
+  interface Stream extends Readable, Balance {
     /** What the file cost, known from its "info" event on; undefined when YouTube gave it itself. */
     credits?: number;
     on(event: "info", listener: (info: videoInfo, format: videoFormat) => void): this;
@@ -106,6 +116,25 @@ declare namespace ytdl {
     on(event: string | symbol, listener: (...args: any[]) => void): this;
   }
 
+  interface JobOptions {
+    suprsonic?: Pick<SuprsonicOptions, "apiKey">;
+    signal?: AbortSignal;
+  }
+
+  interface StartOptions extends JobOptions, chooseFormatOptions {
+    /** Reuse only for the same start request, e.g. after losing the first response. */
+    idempotencyKey?: string;
+  }
+
+  type Job = Balance & { jobId: string; credits: number } & (
+    | { status: "processing"; retryAfterSeconds: number }
+    | { status: "done"; downloadUrl: string }
+  );
+
+  /** One short Suprsonic request, even if a native library was set with first(). */
+  function startJob(link: string, options?: StartOptions): Promise<Job>;
+  /** One check on the same account. No new download is started. */
+  function checkJob(jobId: string, options?: JobOptions): Promise<Job>;
   function getInfo(link: string, options?: getInfoOptions): Promise<videoInfo>;
   function getBasicInfo(link: string, options?: getInfoOptions): Promise<videoInfo>;
   function downloadFromInfo(info: videoInfo, options?: downloadOptions): Stream;

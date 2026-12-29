@@ -22,6 +22,7 @@ const world = (answers, file) => {
       asked.push({ path: String(url).split("/v1/video/")[1], body: JSON.parse(init.body), headers: init.headers });
       const answer = answers.length > 1 ? answers.shift() : answers[0];
       if (answer instanceof Error) throw answer;
+      if (answer instanceof Response) return answer;
       return Response.json(answer);
     }
     if (file) return file(init);
@@ -86,6 +87,73 @@ test("a long video is asked for again by its job until it is ready", async () =>
   world([{ success: true, data: { status: "processing", job_id: "vdl_1", retry_after_seconds: 0.01 } }, DONE]);
   assert.deepEqual(await all(ytdl(LINK)), BYTES);
   assert.deepEqual(asked.map((a) => a.body), [{ url: LINK, format: "mp4", quality: "720" }, { job_id: "vdl_1" }]);
+});
+
+const pending = { success: true, credits_used: 0, data: { status: "processing", job_id: "vdl_1", retry_after_seconds: 20 } };
+const ready = { ...DONE, data: { ...DONE.data, job_id: "vdl_1" } };
+const refill = "https://suprsonic.ai/refill";
+const low = { "X-Credits-Remaining": "0", "X-Suprsonic-Topup-Url": refill };
+
+test("short workers can hand off an audio job, pause on 402 and collect the same file", async () => {
+  world([pending, pending, Response.json({ success: false, error: {
+    status: 402, detail: "Out of credits.", payment_url: refill,
+  } }, { status: 402 }), Response.json({ ...ready, credits_used: 2 }, { headers: low })]);
+  const first = await ytdl.startJob(LINK, { filter: "audioonly", idempotencyKey: "track-7" });
+  assert.equal(asked.length, 1);
+  assert.equal(first.status, "processing");
+  assert.equal(first.credits, 0);
+  assert.equal(first.retryAfterSeconds, 20);
+  const second = await ytdl.checkJob(first.jobId);
+  assert.equal(second.status, "processing");
+  await assert.rejects(ytdl.checkJob(first.jobId), (error) => {
+    assert.equal(error.statusCode, 402);
+    assert.equal(error.paymentUrl, refill);
+    assert.equal(error.jobId, first.jobId);
+    assert.ok(!JSON.stringify(error).includes(refill) && !error.message.includes(refill));
+    return true;
+  });
+  const last = await ytdl.checkJob(first.jobId);
+  assert.equal(last.credits, 2);
+  assert.equal(last.creditsRemaining, 0);
+  assert.equal(last.topUpUrl, refill);
+  assert.ok(!JSON.stringify(last).includes(refill));
+  assert.equal(last.downloadUrl, FILE);
+  assert.equal(asked[0].headers["Idempotency-Key"], "track-7");
+  assert.deepEqual(asked[0].body, { url: LINK, format: "m4a", background: true });
+  assert.equal(asked.length, 4);
+  for (const step of asked.slice(1)) {
+    assert.deepEqual(step.body, { job_id: "vdl_1", background: true });
+    assert.ok(!step.headers["Idempotency-Key"]);
+  }
+});
+
+test("a completed start and replay count only the original debit", async () => {
+  world([ready, Response.json(ready, { headers: { "Idempotent-Replayed": "true" } })]);
+  const options = { quality: 18, idempotencyKey: "example" };
+  assert.equal((await ytdl.startJob(LINK, options)).credits, 3);
+  assert.equal((await ytdl.startJob(LINK, options)).credits, 0);
+  assert.deepEqual(asked[0].body, { url: LINK, format: "mp4", quality: "360", background: true });
+});
+
+test("a short request leaves retries to the worker and rejects invalid jobs", async () => {
+  world([new Error("offline"), { success: false, error: { status: 429, retry_after_seconds: 12 } },
+    DONE, pending, { success: true, data: { status: "processing", job_id: "vdl_1" } }]);
+  await assert.rejects(ytdl.checkJob("  "), TypeError);
+  await assert.rejects(ytdl.startJob(LINK), { code: "UNREACHABLE" });
+  await assert.rejects(ytdl.checkJob("vdl_1"), { statusCode: 429, retryAfterSeconds: 12 });
+  await assert.rejects(ytdl.startJob(LINK), /incomplete job/);
+  await assert.rejects(ytdl.checkJob("vdl_2"), /incomplete job/);
+  await assert.rejects(ytdl.checkJob("vdl_1"), /incomplete job/);
+  assert.equal(asked.length, 5);
+});
+
+test("the stream has the account balance and private refill link by its info event", async () => {
+  world([Response.json(ready, { headers: low })]);
+  const stream = ytdl(LINK);
+  let seen;
+  stream.on("info", () => { seen = [stream.creditsRemaining, stream.topUpUrl]; });
+  await all(stream);
+  assert.deepEqual(seen, [0, refill]);
 });
 
 test("the API's refusal is the stream's error, with where to buy credits", async () => {

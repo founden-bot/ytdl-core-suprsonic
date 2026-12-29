@@ -1,16 +1,11 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
-  "projectTitle": "ytdl-core-suprsonic (Drop-In ytdl-core Replacement for Cloud Servers)",
-  "description": "Drop-in replacement for ytdl-core and @distube/ytdl-core that keeps working on AWS, GCP, Render, and Railway when YouTube blocks server IPs.",
-  "folders": [
-    "."
-  ],
-  "excludeFolders": [
-    ".git",
-    "node_modules"
-  ],
+  "projectTitle": "ytdl-core-suprsonic",
+  "description": "Node.js and TypeScript video and audio downloads with ytdl-core streams or short background requests. Start MP4 and M4A jobs in serverless workers, check by ID and resume after adding credits.",
+  "folders": ["."],
+  "excludeFolders": [".git", "node_modules"],
   "rules": [
-    "Install via npm (`npm install ytdl-core-suprsonic`). Set `SUPRSONIC_API_KEY` (25 free credits, no card: https://suprsonic.ai/get-api-key). Failed calls cost $0.",
-    "Try live with zero login at https://suprsonic.ai/playground. Hosted Video MCP Server: https://suprsonic.ai/v1/mcp/video."
+    "For short-lived Node.js workers use startJob and checkJob. Keep the job ID across invocations and follow retryAfterSeconds.",
+    "Set SUPRSONIC_API_KEY on the server. Get a key at https://suprsonic.ai/get-api-key?utm_source=context7&utm_medium=ytdl-core. A processing response costs zero credits. A delivered MP4 costs 3 credits or M4A costs 2."
   ]
 }
